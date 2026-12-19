@@ -293,11 +293,3 @@ List<User> inactiveUsers = new ArrayList<>();
 Always use the original object name as the foundation of the variable name. When a conflict exists, prepend a meaningful qualifier rather than replacing or abbreviating the object name.
 
 The object name must remain recognizable and appear at the end of the variable name.
-
-## Dart / Flutter notes for this project
-
-- Class names with a trailing underscore keep their base name: `Record_ record`, `List<Record_> records`.
-- Private fields keep the leading underscore: `_recordFormModel`, `_transactionCategories`.
-- Widget fields and constructor parameters are variables too: a field of type `TransactionCategory` is `transactionCategory`, not `category`.
-- Lambda parameters follow the same rule: `.where((transactionCategory) => ...)`, not `(c) => ...`.
-- Loop indexes and primitive values (`int index`, `double amount`, `String keyword`) are not objects and keep descriptive names.
