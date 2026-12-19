@@ -13,6 +13,9 @@ FastAPI service that reads transactions from screenshots of wallet apps' transac
   | `tng-ewallet` | TNG eWallet, Activity > Transaction | `TngEWalletTransactionExtractor` |
   | `grab-pay-wallet` | Grab, Activity (type: Food, Transport, Top-up or Other) | `GrabPayWalletTransactionExtractor` |
 
+- **Connection test**: `GET /api/connection/test` returns the server's name, version and supported wallets. It needs the API key
+  like every other route, so the phone app uses it to test both that the server is reachable and that its key works
+  (`200` = OK, `401` = wrong key).
 - **API key**: every request needs an `X-API-Key` header with one of the keys in `.env`.
 - **mDNS discovery**: the server announces itself on the Wi-Fi as `_coinlog._tcp`, so phones find it without its IP.
 
@@ -49,7 +52,9 @@ app/
   core/config.py                   # settings (env / .env)
   core/security.py                 # X-API-Key check
   api/router.py                    # aggregates route modules
+  api/endpoints/connection.py      # connection test endpoint, for the app's "Test connection"
   api/endpoints/transactions.py    # extract-image endpoint; picks the extractor for the wallet_type
+  dtos/connection.py               # connection test response DTO
   dtos/transaction.py              # Pydantic request/response models (DTOs), WalletType
   services/
     mdns_advertiser.py             # mDNS announcement

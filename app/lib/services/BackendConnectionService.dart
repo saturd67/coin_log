@@ -62,8 +62,10 @@ class DiscoveredBackend {
 /// Prototype: settings are in memory (lost on restart), and testing and
 /// discovery return mock results.
 ///
-/// TODO: persist the settings (the API key in secure storage), test with a real
-/// authenticated request to the backend, and discover with mDNS.
+/// TODO: persist the settings (the API key in secure storage), test by calling
+/// GET {serverUrl}/api/connection/test with the X-API-Key header (200 = connected and
+/// returns app_version, 401 = key rejected, no response = unreachable), and
+/// discover with mDNS.
 class BackendConnectionService {
   static const String defaultServerUrl = "http://coin-log-reader.local:8000";
 
