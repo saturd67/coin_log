@@ -516,38 +516,13 @@ class _RecordImageImportState extends State<RecordImageImport> {
         ),
         Padding(
           padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              SizedBox(
-                height: 44,
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: colorScheme.primary,
-                    side: BorderSide(color: colorScheme.primary),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                  ),
-                  onPressed: () {
-                    setState(() {
-                      _scannedTransactions = [];
-                      _importStage = _ImportStage.picking;
-                    });
-                  },
-                  icon: const Icon(Icons.photo_library_outlined, size: 20),
-                  label: const Text("Images"),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: SizedBox(
-                  height: 44,
-                  child: ElevatedButton.icon(
-                    onPressed: _selectedCount == 0 ? null : _saveSelected,
-                    icon: const Icon(Icons.check, size: 20),
-                    label: Text("Save $_selectedCount transaction(s)"),
-                  ),
-                ),
-              ),
-            ],
+          child: SizedBox(
+            height: 44,
+            child: ElevatedButton.icon(
+              onPressed: _selectedCount == 0 ? null : _saveSelected,
+              icon: const Icon(Icons.check, size: 20),
+              label: Text("Save $_selectedCount transaction(s)"),
+            ),
           ),
         ),
       ],
