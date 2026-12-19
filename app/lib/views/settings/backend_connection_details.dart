@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:coin_log/main.dart';
 import 'package:coin_log/services/BackendConnectionService.dart';
 import 'package:coin_log/shared_widgets/themed_toast.dart';
 import 'package:coin_log/utils/DateTimeFormatter.dart';
 import 'package:flutter/material.dart';
+import 'package:logging/logging.dart';
 
 import '../base_view.dart';
 
@@ -21,6 +24,8 @@ class BackendConnectionDetails extends StatefulWidget implements BaseView {
 }
 
 class _BackendConnectionDetailsState extends State<BackendConnectionDetails> {
+  final _log = Logger('BackendConnectionDetails');
+
   final BackendConnectionService _backendConnectionService = BackendConnectionService();
 
   final TextEditingController _serverUrlController = TextEditingController();
@@ -38,6 +43,7 @@ class _BackendConnectionDetailsState extends State<BackendConnectionDetails> {
 
   Future<void> _load() async {
     final backendConnection = await _backendConnectionService.find();
+    if (!mounted) return;
     setState(() {
       _serverUrlController.text = backendConnection.serverUrl;
       _apiKeyController.text = backendConnection.apiKey;
@@ -66,12 +72,20 @@ class _BackendConnectionDetailsState extends State<BackendConnectionDetails> {
 
   Future<void> _save() async {
     final backendConnection = _formBackendConnection;
-    if (backendConnection.serverUrl.isEmpty) {
-      ThemedToast.showToast("Server address is required.");
+    final serverUrl = BackendConnectionService.normalizeServerUrl(backendConnection.serverUrl);
+    if (serverUrl == null) {
+      ThemedToast.showToast("Enter a valid server address, e.g. ${BackendConnectionService.defaultServerUrl}.");
       return;
     }
+    backendConnection.serverUrl = serverUrl;
 
-    await _backendConnectionService.save(backendConnection);
+    try {
+      await _backendConnectionService.save(backendConnection);
+    } catch (e) {
+      _log.severe("Failed to save the backend connection", e);
+      ThemedToast.showToast("Failed to save the backend connection.");
+      return;
+    }
     if (!mounted) return;
     ThemedToast.showToast("Backend connection saved.");
     Navigator.of(context).pop();
@@ -288,6 +302,7 @@ class _TestResultCard extends StatelessWidget {
       BackendConnectionStatus.success => Icons.check_circle,
       BackendConnectionStatus.unauthorized => Icons.key_off,
       BackendConnectionStatus.unreachable => Icons.wifi_off,
+      BackendConnectionStatus.failed => Icons.error_outline,
     };
     final details = [
       if (backendConnectionTestResult.serverVersion != null) "Version ${backendConnectionTestResult.serverVersion}",
@@ -340,7 +355,9 @@ class _DiscoverBackendSheet extends StatefulWidget {
 
 class _DiscoverBackendSheetState extends State<_DiscoverBackendSheet> {
   bool _isSearching = true;
-  List<DiscoveredBackend> _discoveredBackends = [];
+  bool _isSearchFailed = false;
+  final List<DiscoveredBackend> _discoveredBackends = [];
+  StreamSubscription<DiscoveredBackend>? _discoveredBackendSubscription;
 
   @override
   void initState() {
@@ -348,18 +365,43 @@ class _DiscoverBackendSheetState extends State<_DiscoverBackendSheet> {
     _search();
   }
 
-  Future<void> _search() async {
+  @override
+  void dispose() {
+    // Stops the Wi-Fi search if the sheet is closed before it ends.
+    _discoveredBackendSubscription?.cancel();
+    super.dispose();
+  }
+
+  void _search() {
+    _discoveredBackendSubscription?.cancel();
     setState(() {
       _isSearching = true;
+      _isSearchFailed = false;
+      _discoveredBackends.clear();
     });
 
-    final discoveredBackends = await widget.backendConnectionService.discover();
-    if (!mounted) return;
-
-    setState(() {
-      _isSearching = false;
-      _discoveredBackends = discoveredBackends;
-    });
+    _discoveredBackendSubscription = widget.backendConnectionService.discover().listen(
+      (discoveredBackend) {
+        if (!mounted) return;
+        setState(() {
+          // The same server can be reported more than once (found, resolved, updated).
+          _discoveredBackends.removeWhere((existingDiscoveredBackend) => existingDiscoveredBackend.instanceName == discoveredBackend.instanceName);
+          _discoveredBackends.add(discoveredBackend);
+        });
+      },
+      onError: (_) {
+        if (!mounted) return;
+        setState(() {
+          _isSearchFailed = true;
+        });
+      },
+      onDone: () {
+        if (!mounted) return;
+        setState(() {
+          _isSearching = false;
+        });
+      },
+    );
   }
 
   @override
@@ -380,16 +422,15 @@ class _DiscoverBackendSheetState extends State<_DiscoverBackendSheet> {
                   : IconButton(icon: Icon(Icons.refresh, color: colorScheme.primary), onPressed: _search),
             ),
             const Divider(height: 1),
-            if (_isSearching)
-              Padding(
-                padding: const EdgeInsets.all(20),
-                child: Text("Searching...", textAlign: TextAlign.center, style: TextStyle(color: colorScheme.onTertiary)),
-              )
-            else if (_discoveredBackends.isEmpty)
+            if (_discoveredBackends.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(20),
                 child: Text(
-                  "No server found. Check that the server is running and on the same Wi-Fi.",
+                  _isSearchFailed
+                      ? "Could not search the Wi-Fi. Check that Wi-Fi is on and that Coin Log may access the local network."
+                      : _isSearching
+                          ? "Searching..."
+                          : "No server found. Check that the server is running and on the same Wi-Fi.",
                   textAlign: TextAlign.center,
                   style: TextStyle(color: colorScheme.onTertiary),
                 ),
@@ -402,7 +443,7 @@ class _DiscoverBackendSheetState extends State<_DiscoverBackendSheet> {
                   subtitle: Text(
                     [
                       discoveredBackend.serverUrl,
-                      discoveredBackend.ipAddress,
+                      if (discoveredBackend.hostname != null) discoveredBackend.hostname!,
                       if (discoveredBackend.version != null) "v${discoveredBackend.version}",
                     ].join(" · "),
                     style: TextStyle(fontSize: 12, color: colorScheme.onTertiary),

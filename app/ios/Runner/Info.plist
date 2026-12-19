@@ -24,6 +24,17 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Coin Log uses the camera to capture receipts and create transactions from them.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Coin Log finds and connects to the Coin Log Reader server on your Wi-Fi to read transactions from images.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_coinlog._tcp</string>
+	</array>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Coin Log needs access to your photos to create transactions from receipt images.</string>
 	<key>LSRequiresIPhoneOS</key>
