@@ -70,10 +70,6 @@ class _RecordImageImportState extends State<RecordImageImport> {
     });
   }
 
-  List<TransactionCategory> _transactionCategoriesOfType(String type) {
-    return _transactionCategories.where((transactionCategory) => transactionCategory.type == type).toList();
-  }
-
   TransactionCategory? _findTransactionCategory(int? transactionCategoryId) {
     if (transactionCategoryId == null) return null;
     return _transactionCategories.where((transactionCategory) => transactionCategory.identifier == transactionCategoryId).firstOrNull;
@@ -187,7 +183,6 @@ class _RecordImageImportState extends State<RecordImageImport> {
 
       for (final scannedTransaction in scannedTransactions) {
         scannedTransaction.accountId = defaultAccount?.identifier;
-        scannedTransaction.transactionCategoryId = _matchTransactionCategory(scannedTransaction)?.identifier;
       }
 
       if (!mounted) return;
@@ -214,12 +209,6 @@ class _RecordImageImportState extends State<RecordImageImport> {
     }
   }
 
-  TransactionCategory? _matchTransactionCategory(ScannedTransaction scannedTransaction) {
-    final hint = scannedTransaction.categoryHint?.trim().toLowerCase();
-    if (hint == null || hint.isEmpty) return null;
-    return _transactionCategoriesOfType(scannedTransaction.type).where((transactionCategory) => transactionCategory.name.toLowerCase() == hint).firstOrNull;
-  }
-
   // ---------------------------------------------------------------------------
   // Review
   // ---------------------------------------------------------------------------
@@ -239,13 +228,14 @@ class _RecordImageImportState extends State<RecordImageImport> {
     return transactionIndexesByDay;
   }
 
-  bool _isComplete(ScannedTransaction scannedTransaction) => scannedTransaction.transactionCategoryId != null && scannedTransaction.accountId != null && scannedTransaction.amount > 0;
+  bool _isComplete(ScannedTransaction scannedTransaction) => scannedTransaction.type != null && scannedTransaction.transactionCategoryId != null && scannedTransaction.accountId != null && scannedTransaction.amount > 0;
 
   Future<void> _editTransaction(int index) async {
     final scannedTransaction = _scannedTransactions[index];
     final draftRecord = Record_(
       date: scannedTransaction.date,
-      type: scannedTransaction.type,
+      // RecordDetails needs a type; the user can switch it there.
+      type: scannedTransaction.type ?? RecordType.expense.name,
       amount: scannedTransaction.amount,
       description: scannedTransaction.description,
       transactionCategoryId: scannedTransaction.transactionCategoryId,
@@ -268,6 +258,56 @@ class _RecordImageImportState extends State<RecordImageImport> {
     }
   }
 
+  Future<void> _selectType(int index) async {
+    final scannedTransaction = _scannedTransactions[index];
+    final colorScheme = Theme.of(context).colorScheme;
+
+    final type = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: colorScheme.secondary,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(
+                scannedTransaction.description ?? "Select type",
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.displayMedium,
+              ),
+              subtitle: Text(
+                "${DateTimeFormatter.toDate(scannedTransaction.date)} ${DateTimeFormatter.toTime(scannedTransaction.date)} · ${scannedTransaction.amount.toStringAsFixed(2)}",
+                style: TextStyle(fontSize: 12, color: colorScheme.onTertiary),
+              ),
+            ),
+            const Divider(height: 1),
+            for (final recordType in [RecordType.expense, RecordType.income])
+              ListTile(
+                leading: Icon(
+                  recordType == RecordType.expense ? Icons.remove_circle_outline : Icons.add_circle_outline,
+                  color: recordType == RecordType.expense ? colorScheme.danger : colorScheme.success,
+                ),
+                title: Text(recordType.name, style: Theme.of(context).textTheme.bodyMedium),
+                trailing: scannedTransaction.type == recordType.name ? Icon(Icons.check, color: colorScheme.primary) : null,
+                onTap: () => Navigator.of(context).pop(recordType.name),
+              ),
+          ],
+        ),
+      ),
+    );
+
+    if (type == null || type == scannedTransaction.type) return;
+
+    setState(() {
+      scannedTransaction.type = type;
+      // A category belongs to one type, so drop it when the type changes.
+      if (_findTransactionCategory(scannedTransaction.transactionCategoryId)?.type != type) {
+        scannedTransaction.transactionCategoryId = null;
+      }
+    });
+  }
+
   Future<void> _saveSelected() async {
     final selectedScannedTransactions = _scannedTransactions.where((scannedTransaction) => scannedTransaction.isSelected).toList();
 
@@ -278,7 +318,7 @@ class _RecordImageImportState extends State<RecordImageImport> {
 
     final incomplete = selectedScannedTransactions.where((scannedTransaction) => !_isComplete(scannedTransaction)).length;
     if (incomplete > 0) {
-      ThemedToast.showToast("$incomplete selected transaction(s) need a category, account or amount.");
+      ThemedToast.showToast("$incomplete selected transaction(s) need a type, category, account or amount.");
       return;
     }
 
@@ -463,6 +503,7 @@ class _RecordImageImportState extends State<RecordImageImport> {
                   findTransactionCategory: _findTransactionCategory,
                   findAccount: _findAccount,
                   onTap: _editTransaction,
+                  onTypeTap: _selectType,
                   onSelectedChanged: (index, value) {
                     setState(() {
                       _scannedTransactions[index].isSelected = value;
@@ -650,6 +691,7 @@ class _ScannedRecordDay extends StatelessWidget {
   final TransactionCategory? Function(int?) findTransactionCategory;
   final Account? Function(int?) findAccount;
   final void Function(int index) onTap;
+  final void Function(int index) onTypeTap;
   final void Function(int index, bool value) onSelectedChanged;
 
   const _ScannedRecordDay({
@@ -659,6 +701,7 @@ class _ScannedRecordDay extends StatelessWidget {
     required this.findTransactionCategory,
     required this.findAccount,
     required this.onTap,
+    required this.onTypeTap,
     required this.onSelectedChanged,
   });
 
@@ -695,6 +738,7 @@ class _ScannedRecordDay extends StatelessWidget {
                 transactionCategory: findTransactionCategory(scannedTransactions[index].transactionCategoryId),
                 account: findAccount(scannedTransactions[index].accountId),
                 onTap: () => onTap(index),
+                onTypeTap: () => onTypeTap(index),
                 onSelectedChanged: (value) => onSelectedChanged(index, value),
               ),
           ],
@@ -705,11 +749,16 @@ class _ScannedRecordDay extends StatelessWidget {
 }
 
 /// Row following [TransactionRecordDayBodyItem], with a selection checkbox.
+///
+/// Shows the details, time and source image detected by the backend so the
+/// user can tell which item in the image the record refers to. The type is
+/// left for the user to pick via the type chip.
 class _ScannedRecordDayBodyItem extends StatelessWidget {
   final ScannedTransaction scannedTransaction;
   final TransactionCategory? transactionCategory;
   final Account? account;
   final VoidCallback onTap;
+  final VoidCallback onTypeTap;
   final ValueChanged<bool> onSelectedChanged;
 
   const _ScannedRecordDayBodyItem({
@@ -717,21 +766,26 @@ class _ScannedRecordDayBodyItem extends StatelessWidget {
     required this.transactionCategory,
     required this.account,
     required this.onTap,
+    required this.onTypeTap,
     required this.onSelectedChanged,
   });
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final isIncome = scannedTransaction.type == RecordType.income.name;
-    final hasDescription = scannedTransaction.description != null && scannedTransaction.description!.isNotEmpty;
+    final type = scannedTransaction.type;
+    final hasType = type != null;
+    final isIncome = type == RecordType.income.name;
+    final typeColor = !hasType ? colorScheme.onTertiary : (isIncome ? colorScheme.success : colorScheme.danger);
+    final details = (scannedTransaction.description?.isNotEmpty ?? false) ? scannedTransaction.description! : "(No details)";
+    final sourceLabel = scannedTransaction.sourceImageIndex != null ? "Image ${scannedTransaction.sourceImageIndex! + 1}" : null;
 
     return InkWell(
       onTap: onTap,
       child: Opacity(
         opacity: scannedTransaction.isSelected ? 1 : 0.5,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 40),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
           child: Row(
             children: [
               SizedBox(
@@ -750,7 +804,7 @@ class _ScannedRecordDayBodyItem extends StatelessWidget {
                   children: [
                     Icon(
                       transactionCategory != null ? getTransactionCategoryIconData(transactionCategory!.icon) : Icons.help_outline,
-                      color: transactionCategory != null ? null : colorScheme.danger,
+                      color: transactionCategory != null ? null : colorScheme.onTertiary,
                     ),
                     if (account != null)
                       Positioned(
@@ -765,29 +819,35 @@ class _ScannedRecordDayBodyItem extends StatelessWidget {
                 ),
               ),
               Expanded(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: hasDescription ? 4 : 0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        transactionCategory?.name ?? "Select category",
-                        style: TextStyle(color: transactionCategory != null ? null : colorScheme.danger),
-                      ),
-                      if (hasDescription)
-                        Text(
-                          scannedTransaction.description!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12, color: colorScheme.onTertiary),
-                        ),
-                    ],
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(details, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    const SizedBox(height: 2),
+                    Text(
+                      [
+                        DateTimeFormatter.toTime(scannedTransaction.date),
+                        if (sourceLabel != null) sourceLabel,
+                        if (transactionCategory != null) transactionCategory!.name,
+                      ].join(" · "),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: colorScheme.onTertiary),
+                    ),
+                  ],
                 ),
               ),
-              Text(
-                "${isIncome ? '+' : '-'}${scannedTransaction.amount.toStringAsFixed(2)}",
-                style: TextStyle(color: isIncome ? colorScheme.success : colorScheme.danger),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    "${!hasType ? '' : (isIncome ? '+' : '-')}${scannedTransaction.amount.toStringAsFixed(2)}",
+                    style: TextStyle(color: typeColor),
+                  ),
+                  const SizedBox(height: 2),
+                  _TypeChip(type: type, onTap: onTypeTap),
+                ],
               ),
             ],
           ),
@@ -797,3 +857,35 @@ class _ScannedRecordDayBodyItem extends StatelessWidget {
   }
 }
 
+/// Small tappable label showing the selected type, or a prompt to select one.
+class _TypeChip extends StatelessWidget {
+  final String? type;
+  final VoidCallback onTap;
+
+  const _TypeChip({required this.type, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final color = type == null ? colorScheme.primary : (type == RecordType.income.name ? colorScheme.success : colorScheme.danger);
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(
+          border: Border.all(color: color),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(type ?? "Select type", style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.bold)),
+            Icon(Icons.arrow_drop_down, size: 14, color: color),
+          ],
+        ),
+      ),
+    );
+  }
+}

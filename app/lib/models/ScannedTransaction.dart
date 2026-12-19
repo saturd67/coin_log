@@ -2,17 +2,20 @@ import 'package:coin_log/models/Record.dart';
 
 /// A transaction detected from an uploaded image by the image-processing backend.
 ///
-/// This is a draft: it is only turned into a [Record_] once the user has
-/// reviewed it and assigned a local category and account.
+/// This is a draft: the backend only reports what it sees in the image
+/// (details, date/time and amount). The user picks the transaction type,
+/// category and account manually before it is turned into a [Record_].
 class ScannedTransaction {
-  /// [RecordType.expense.name] or [RecordType.income.name].
-  String type;
+  /// [RecordType.expense.name] or [RecordType.income.name], chosen by the user.
+  /// Null until the user has selected it.
+  String? type;
   double amount;
-  DateTime date;
-  String? description;
 
-  /// Category name suggested by the backend, matched against local categories.
-  String? categoryHint;
+  /// Date and time of the transaction as shown in the image.
+  DateTime date;
+
+  /// Details of the item as shown in the image (merchant, item name, etc.).
+  String? description;
 
   /// Index of the uploaded image this transaction was detected in.
   int? sourceImageIndex;
@@ -23,11 +26,10 @@ class ScannedTransaction {
   bool isSelected;
 
   ScannedTransaction({
-    required this.type,
+    this.type,
     required this.amount,
     required this.date,
     this.description,
-    this.categoryHint,
     this.sourceImageIndex,
     this.transactionCategoryId,
     this.accountId,
@@ -35,13 +37,10 @@ class ScannedTransaction {
   });
 
   factory ScannedTransaction.fromJson(Map<String, dynamic> json) {
-    final rawType = (json['type'] as String?)?.toLowerCase();
     return ScannedTransaction(
-      type: rawType == 'income' ? RecordType.income.name : RecordType.expense.name,
-      amount: (json['amount'] as num).toDouble(),
+      amount: (json['amount'] as num).toDouble().abs(),
       date: DateTime.tryParse(json['date'] ?? '') ?? DateTime.now(),
       description: json['description'],
-      categoryHint: json['category'],
       sourceImageIndex: json['image_index'],
     );
   }
