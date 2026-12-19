@@ -1,0 +1,4 @@
+--no-binary zeroconf
+httpx==0.28.1
+zeroconf==0.154.0
+python-dotenv==1.2.4
