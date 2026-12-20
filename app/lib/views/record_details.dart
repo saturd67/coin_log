@@ -33,10 +33,6 @@ class RecordDetails extends StatefulWidget implements BaseView {
   String returnTo;
   int? identifier;
   DateTime? defaultDateTime;
-
-  /// When set, the page edits this unsaved record instead of the database:
-  /// the form is prefilled from it and Save pops with the edited [Record_]
-  /// without persisting anything.
   Record_? draftRecord;
 
   RecordDetails(
@@ -97,9 +93,17 @@ class _RecordDetailsState extends State<RecordDetails> {
       if (widget.draftRecord != null) {
         _recordFormModel = widget.draftRecord!.toFormModel();
         _amount = widget.draftRecord!.amount.toStringAsFixed(2);
+
         _selectedTransactionCategoryId =
             widget.draftRecord!.transactionCategoryId;
-        _selectedAccountId = widget.draftRecord!.sourceAccountId;
+
+        if (widget.draftRecord!.type == RecordType.transfer.name) {
+          _selectedSourceAccountId = widget.draftRecord!.sourceAccountId;
+          _selectedDestinationAccountId =
+              widget.draftRecord!.destinationAccountId;
+        } else {
+          _selectedAccountId = widget.draftRecord!.sourceAccountId;
+        }
       }
 
       loadTransactionCategories();
@@ -206,26 +210,21 @@ class _RecordDetailsState extends State<RecordDetails> {
                               padding: const EdgeInsetsDirectional.fromSTEB(
                                   10, 10, 0, 0),
                               child: SwitchButton(
-                                labels: widget.draftRecord != null
+                                labels: widget.identifier == null
                                     ? [
                                         RecordType.expense.name,
-                                        RecordType.income.name
+                                        RecordType.income.name,
+                                        RecordType.transfer.name
                                       ]
-                                    : widget.identifier == null
+                                    : [
+                                        RecordType.expense.name,
+                                        RecordType.income.name
+                                      ].contains(_recordFormModel.type)
                                         ? [
                                             RecordType.expense.name,
-                                            RecordType.income.name,
-                                            RecordType.transfer.name
-                                          ]
-                                        : [
-                                            RecordType.expense.name,
                                             RecordType.income.name
-                                          ].contains(_recordFormModel.type)
-                                            ? [
-                                                RecordType.expense.name,
-                                                RecordType.income.name
-                                              ]
-                                            : [RecordType.transfer.name],
+                                          ]
+                                        : [RecordType.transfer.name],
                                 selectedValue: _recordFormModel.type!,
                                 onChanged: (String value) {
                                   setState(() {
@@ -625,6 +624,7 @@ class _RecordDetailsState extends State<RecordDetails> {
                                     _selectedTransactionCategoryId;
                                 _recordFormModel.sourceAccountId =
                                     _selectedAccountId;
+                                _recordFormModel.destinationAccountId = null;
 
                                 Calculator calculator = Calculator(_amount);
                                 setState(() {
@@ -701,6 +701,7 @@ class _RecordDetailsState extends State<RecordDetails> {
                                     _selectedSourceAccountId;
                                 _recordFormModel.destinationAccountId =
                                     _selectedDestinationAccountId;
+                                _recordFormModel.transactionCategoryId = null;
 
                                 Calculator calculator = Calculator(_amount);
                                 setState(() {
@@ -720,6 +721,11 @@ class _RecordDetailsState extends State<RecordDetails> {
                                 record = _recordFormModel.toModel();
                               } catch (e) {
                                 ThemedToast.showToast(e.toString());
+                                return;
+                              }
+
+                              if (widget.draftRecord != null) {
+                                Navigator.of(context).pop(record);
                                 return;
                               }
 

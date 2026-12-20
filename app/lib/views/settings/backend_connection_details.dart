@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:coin_log/main.dart';
+import 'package:coin_log/dto/BackendConnection.dart';
+import 'package:coin_log/dto/BackendConnectionTestResult.dart';
+import 'package:coin_log/dto/DiscoveredBackend.dart';
 import 'package:coin_log/services/BackendConnectionService.dart';
 import 'package:coin_log/shared_widgets/themed_toast.dart';
 import 'package:coin_log/utils/DateTimeFormatter.dart';
@@ -74,7 +77,7 @@ class _BackendConnectionDetailsState extends State<BackendConnectionDetails> {
     final backendConnection = _formBackendConnection;
     final serverUrl = BackendConnectionService.normalizeServerUrl(backendConnection.serverUrl);
     if (serverUrl == null) {
-      ThemedToast.showToast("Enter a valid server address, e.g. ${BackendConnectionService.defaultServerUrl}.");
+      ThemedToast.showToast("Enter a valid server address, e.g. ${BackendConnection.defaultServerUrl}.");
       return;
     }
     backendConnection.serverUrl = serverUrl;
@@ -158,7 +161,7 @@ class _BackendConnectionDetailsState extends State<BackendConnectionDetails> {
               const _FieldLabel(text: "Server address"),
               _ConnectionTextField(
                 controller: _serverUrlController,
-                hintText: BackendConnectionService.defaultServerUrl,
+                hintText: BackendConnection.defaultServerUrl,
                 textInputType: TextInputType.url,
                 onChanged: (_) => _clearTestResult(),
                 suffixIcon: IconButton(

@@ -3,77 +3,16 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:bonsoir/bonsoir.dart';
+import 'package:coin_log/dto/BackendConnection.dart';
+import 'package:coin_log/dto/BackendConnectionTestResult.dart';
+import 'package:coin_log/dto/DiscoveredBackend.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
 
-/// Address and API key the app uses to talk to the image-processing backend.
-class BackendConnection {
-  /// Base URL of the backend, e.g. http://192.168.1.20:8000 (without the /api prefix).
-  String serverUrl;
-
-  /// Sent as the X-API-Key header. One key per phone, set in the backend's .env (API_KEYS).
-  String apiKey;
-
-  BackendConnection({
-    this.serverUrl = BackendConnectionService.defaultServerUrl,
-    this.apiKey = "",
-  });
-
-  BackendConnection copy() => BackendConnection(serverUrl: serverUrl, apiKey: apiKey);
-}
-
-enum BackendConnectionStatus {
-  success(name: "Connected"),
-  unauthorized(name: "API key rejected"),
-  unreachable(name: "Server not reachable"),
-  failed(name: "Connection failed");
-
-  final String name;
-
-  const BackendConnectionStatus({required this.name});
-}
-
-class BackendConnectionTestResult {
-  BackendConnectionStatus status;
-  String message;
-  String? serverVersion;
-  Duration? responseTime;
-  DateTime testedAt;
-
-  BackendConnectionTestResult({
-    required this.status,
-    required this.message,
-    this.serverVersion,
-    this.responseTime,
-    required this.testedAt,
-  });
-
-  bool get isSuccess => status == BackendConnectionStatus.success;
-}
-
-/// A backend found on the local Wi-Fi through mDNS (service type _coinlog._tcp).
-class DiscoveredBackend {
-  String instanceName;
-  String serverUrl;
-
-  /// mDNS hostname, e.g. coin-log-reader.local. Null when the platform does not report it.
-  String? hostname;
-  String? version;
-
-  DiscoveredBackend({
-    required this.instanceName,
-    required this.serverUrl,
-    this.hostname,
-    this.version,
-  });
-}
-
 /// Stores the backend connection settings, checks that the backend can be
 /// reached with them, and finds backends on the local Wi-Fi.
 class BackendConnectionService {
-  static const String defaultServerUrl = "http://coin-log-reader.local:8000";
-
   /// Must match API_PREFIX in the backend's .env.
   static const String apiPathPrefix = "/api";
 
@@ -106,7 +45,7 @@ class BackendConnectionService {
       final serverUrl = await _flutterSecureStorage.read(key: _serverUrlStorageKey);
       final apiKey = await _flutterSecureStorage.read(key: _apiKeyStorageKey);
       return BackendConnection(
-        serverUrl: serverUrl ?? defaultServerUrl,
+        serverUrl: serverUrl ?? BackendConnection.defaultServerUrl,
         apiKey: apiKey ?? "",
       );
     } catch (e) {
@@ -170,7 +109,7 @@ class BackendConnectionService {
     if (connectionTestUri == null) {
       return BackendConnectionTestResult(
         status: BackendConnectionStatus.unreachable,
-        message: "Enter a valid server address, e.g. $defaultServerUrl.",
+        message: "Enter a valid server address, e.g. ${BackendConnection.defaultServerUrl}.",
         testedAt: DateTime.now(),
       );
     }

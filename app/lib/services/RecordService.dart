@@ -31,6 +31,33 @@ class RecordService {
     return record.identifier;
   }
 
+  /// Saves [records] (expense, income or transfer) in one database transaction,
+  /// so either all of them are saved and their account balances updated, or none are.
+  Future<void> saveRecords(List<Record_> records) async {
+    final db = await DatabaseService().database;
+    final oriIdentifiers = records.map((record) => record.identifier).toList();
+
+    try {
+      await db.transaction((transaction) async {
+        for (final record in records) {
+          record.identifier = await transaction.insert(TABLE_NAME, record.toMap());
+
+          if (record.type == RecordType.transfer.name) {
+            await BalanceManager.updateBalanceOnSaveTransferRecord(transaction, record);
+          } else {
+            await BalanceManager.updateBalanceOnSaveTransactionRecord(transaction, record);
+          }
+        }
+      });
+    }
+    catch (e) {
+      for (int i = 0; i < records.length; i++) {
+        records[i].identifier = oriIdentifiers[i];
+      }
+      rethrow;
+    }
+  }
+
   Future<int?> updateTransaction(Record_ record) async {
     final db = await DatabaseService().database;
 
