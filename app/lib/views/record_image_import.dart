@@ -540,8 +540,6 @@ class _RecordImageImportPickingStage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -549,23 +547,6 @@ class _RecordImageImportPickingStage extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
           child: Row(
             children: [
-              Icon(Icons.info_outline, size: 18, color: colorScheme.onTertiary),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  "Add screenshots of your wallet app's transaction history. The Coin Log Reader server reads the transactions from them.",
-                  style: TextStyle(fontSize: 13, color: colorScheme.onTertiary),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-          child: Row(
-            children: [
-              Text("Screenshots from:  ",
-                  style: Theme.of(context).textTheme.bodyMedium),
               SwitchButton(
                 labels: WalletType.values
                     .map((walletType) => walletType.name)
