@@ -25,6 +25,11 @@ import cv2
 import numpy as np
 from rapidocr import RapidOCR
 
+import os
+import subprocess
+import sys
+import tempfile
+
 from app.dtos.transaction import TransactionDto
 from app.services.transaction_extractors.transaction_extractor import TransactionExtractor
 
@@ -81,6 +86,9 @@ class TngEWalletTransactionExtractor(TransactionExtractor):
 
     def _extract_transactions(self, image: np.ndarray) -> list[TransactionDto]:
         cropped_image = self._crop_transaction_activity(image)
+
+        self._debug_show_lines(cropped_image, [])
+
         text_boxes = self._read_text_boxes(cropped_image)
         transaction_text_groups = self._group_texts(text_boxes)
         return self._build_transactions(transaction_text_groups)
@@ -97,9 +105,15 @@ class TngEWalletTransactionExtractor(TransactionExtractor):
         tab_indicator_bottom = self._find_tab_indicator_bottom(image)
         transaction_list_top = self._find_date_range_bottom(gray_image, tab_indicator_bottom)
         navigation_bar_top = self._find_navigation_bar_top(gray_image)
-        transaction_list_item_tops = self._find_separator_tops(gray_image, transaction_list_top, navigation_bar_top)
-        transaction_list_item_bottom = transaction_list_item_tops[-1] if transaction_list_item_tops else navigation_bar_top
-        return image[transaction_list_top:transaction_list_item_bottom, :]
+
+        # self._debug_show_lines(image, [
+        #     ("tab_indicator_bottom", tab_indicator_bottom, (255, 0, 0)),
+        #     ("transaction_list_top", transaction_list_top, (0, 160, 0)),
+        #     ("navigation_bar_top", navigation_bar_top, (0, 128, 255)),
+        #     *[("separator", separator_top, (0, 0, 255)) for separator_top in transaction_list_item_tops],
+        # ])
+        
+        return image[transaction_list_top:navigation_bar_top, :]
 
     @staticmethod
     def _find_tab_indicator_bottom(image: np.ndarray) -> int:
@@ -260,6 +274,31 @@ class TngEWalletTransactionExtractor(TransactionExtractor):
                 confidence=round(min(text_box.score for text_row in text_rows for text_box in text_row.text_boxes), 3),
             ))
         return transactions
+
+
+
+    @staticmethod
+    def _debug_show_lines(image: np.ndarray, lines: list[tuple[str, int, tuple[int, int, int]]]) -> None:
+        """Draw each (label, y, BGR color) line on a copy of image and open it in the default image viewer."""
+
+
+        debug_image = image.copy()   # a copy, so the lines do not end up in the OCR input
+        height, width = debug_image.shape[:2]
+        for label, y, color in lines:
+            line_y = min(y, height - 1)
+            cv2.line(debug_image, (0, line_y), (width - 1, line_y), color, 2)
+            cv2.putText(debug_image, f"{label} y={y}", (10, max(line_y - 8, 25)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.8, color, 2)
+
+        file_descriptor, debug_image_path = tempfile.mkstemp(prefix="tng_debug_", suffix=".png")
+        os.close(file_descriptor)
+        cv2.imwrite(debug_image_path, debug_image)
+        if sys.platform == "win32":
+            os.startfile(debug_image_path)
+        else:   # WSL
+            windows_path = subprocess.check_output(["wslpath", "-w", debug_image_path], text=True).strip()
+            subprocess.run(["explorer.exe", windows_path])
+
 
 
 def _month_from_abbreviation(abbreviation: str) -> int | None:
