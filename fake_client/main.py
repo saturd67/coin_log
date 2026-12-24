@@ -26,8 +26,8 @@ if not API_KEY:
 # Base API URL of the server. None = find it on the Wi-Fi with mDNS, like the phone app does
 # (mDNS usually does not reach from WSL to the Windows host).
 API_URL: str | None = "http://127.0.0.1:8000/api"
-WALLET_TYPE = "grab-pay-wallet" # "tng-ewallet" or "grab-pay-wallet"
-IMAGE_PATH = Path(__file__).parent / "sources" / "grab" # "sources/tng" or "sources/grab"
+WALLET_TYPE = "tng-ewallet" # "tng-ewallet" or "grab-pay-wallet"
+IMAGE_PATH = Path(__file__).parent / "sources" / "tng" # "sources/tng" or "sources/grab"
 
 MDNS_TIMEOUT_SECONDS = 5.0
 REQUEST_TIMEOUT_SECONDS = 120.0  # OCR is slow on the first request while its models load
