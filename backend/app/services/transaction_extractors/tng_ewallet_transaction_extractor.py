@@ -87,8 +87,6 @@ class TngEWalletTransactionExtractor(TransactionExtractor):
     def _extract_transactions(self, image: np.ndarray) -> list[TransactionDto]:
         cropped_image = self._crop_transaction_activity(image)
 
-        self._debug_show_lines(cropped_image, [])
-
         text_boxes = self._read_text_boxes(cropped_image)
         transaction_text_groups = self._group_texts(text_boxes)
         return self._build_transactions(transaction_text_groups)
