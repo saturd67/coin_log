@@ -6,6 +6,7 @@ import 'package:bonsoir/bonsoir.dart';
 import 'package:coin_log/dto/BackendConnection.dart';
 import 'package:coin_log/dto/BackendConnectionTestResult.dart';
 import 'package:coin_log/dto/DiscoveredBackend.dart';
+import 'package:coin_log/services/BackendHttpClientService.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
@@ -67,13 +68,14 @@ class BackendConnectionService {
     _log.info("Saved backend connection to $serverUrl");
   }
 
-  /// Returns [serverUrl] as http(s)://host[:port][/path] without a trailing
-  /// slash or /api prefix, or null if it is not a valid address. Adds http://
-  /// when no scheme is given, so "192.168.1.20:8000" is accepted.
+  /// Returns [serverUrl] as https://host[:port][/path] without a trailing
+  /// slash or /api prefix, or null if it is not a valid address. Adds https://
+  /// when no scheme is given, so "192.168.1.20:8000" is accepted, and replaces
+  /// http:// with it, because the app only connects over TLS.
   static String? normalizeServerUrl(String serverUrl) {
     var value = serverUrl.trim();
     if (value.isEmpty) return null;
-    if (!value.contains("://")) value = "http://$value";
+    if (!value.contains("://")) value = "https://$value";
 
     final serverUri = Uri.tryParse(value);
     if (serverUri == null || !(serverUri.scheme == "http" || serverUri.scheme == "https") || serverUri.host.isEmpty) {
@@ -84,7 +86,7 @@ class BackendConnectionService {
     if (path.endsWith(apiPathPrefix)) path = path.substring(0, path.length - apiPathPrefix.length);
 
     return Uri(
-      scheme: serverUri.scheme,
+      scheme: "https",
       host: serverUri.host,
       port: serverUri.hasPort ? serverUri.port : null,
       path: path,
@@ -116,10 +118,12 @@ class BackendConnectionService {
 
     final apiKey = backendConnection.apiKey.trim();
     final serverAddress = "${connectionTestUri.host}:${connectionTestUri.port}";
-    final httpClient = http.Client();
-    final stopwatch = Stopwatch()..start();
+    final stopwatch = Stopwatch();
+    http.Client? httpClient;
 
     try {
+      httpClient = await BackendHttpClientService().create();
+      stopwatch.start();
       final response = await httpClient.get(connectionTestUri, headers: {"X-API-Key": apiKey}).timeout(_connectionTestTimeout);
       stopwatch.stop();
       _log.info("Connection test to $connectionTestUri: HTTP ${response.statusCode}");
@@ -170,8 +174,15 @@ class BackendConnectionService {
         message: "No answer from $serverAddress within ${_connectionTestTimeout.inSeconds} seconds. Check that the server is running and on the same Wi-Fi.",
         testedAt: DateTime.now(),
       );
+    } on TlsException catch (e) {
+      _log.warning("Connection test to $connectionTestUri failed", e);
+      return BackendConnectionTestResult(
+        status: BackendConnectionStatus.failed,
+        message: "Could not make a secure connection to $serverAddress. Check that the server uses HTTPS, and that its certificate is the one included in the app.",
+        testedAt: DateTime.now(),
+      );
     } on Exception catch (e) {
-      // SocketException, HandshakeException and http.ClientException: no connection at all.
+      // SocketException and http.ClientException: no connection at all.
       _log.warning("Connection test to $connectionTestUri failed", e);
       return BackendConnectionTestResult(
         status: BackendConnectionStatus.unreachable,
@@ -179,7 +190,7 @@ class BackendConnectionService {
         testedAt: DateTime.now(),
       );
     } finally {
-      httpClient.close();
+      httpClient?.close();
     }
   }
 
@@ -272,7 +283,7 @@ class BackendConnectionService {
 
     return DiscoveredBackend(
       instanceName: bonsoirService.name,
-      serverUrl: Uri(scheme: "http", host: host, port: bonsoirService.port).toString(),
+      serverUrl: Uri(scheme: "https", host: host, port: bonsoirService.port).toString(),
       hostname: hostname,
       version: bonsoirService.attributes["version"],
     );
