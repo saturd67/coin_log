@@ -38,9 +38,20 @@ For phones on the same Wi-Fi, listen on all network interfaces, and allow the po
 (once, in an Administrator PowerShell):
 
 ```powershell
+
 python -m fastapi dev app/main.py --host 0.0.0.0 --port 8000
+
 or
+
 python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+or
+
+python -m uvicorn app.main:app \
+--host 0.0.0.0 \
+--port 8000 \
+--ssl-keyfile /etc/ssl/myapp/server.key \
+--ssl-certfile /etc/ssl/myapp/server.crt
 
 New-NetFirewallRule -DisplayName "Coin Log Reader 8000" -Direction Inbound -Protocol TCP -LocalPort 8000 -RemoteAddress LocalSubnet -Action Allow -Profile Any
 New-NetFirewallRule -DisplayName "Coin Log Reader mDNS" -Direction Inbound -Protocol UDP -LocalPort 5353 -RemoteAddress LocalSubnet -Action Allow -Profile Any

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:coin_log/dto/ScannedTransaction.dart';
 import 'package:coin_log/dto/BackendConnection.dart';
 import 'package:coin_log/services/BackendConnectionService.dart';
+import 'package:coin_log/services/BackendHttpClientService.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:logging/logging.dart';
@@ -84,18 +85,25 @@ class ImageTransactionService {
       ..files.add(multipartFile);
 
     final http.Response response;
+    http.Client? httpClient;
     try {
+      final backendHttpClient = httpClient = await BackendHttpClientService().create();
       response = await () async {
-        final streamedResponse = await multipartRequest.send();
+        final streamedResponse = await backendHttpClient.send(multipartRequest);
         return http.Response.fromStream(streamedResponse);
       }()
           .timeout(_requestTimeout);
     } on TimeoutException {
       throw ImageTransactionException(ImageTransactionErrorType.unreachable, "The server at $serverAddress did not answer within ${_requestTimeout.inSeconds} seconds.");
+    } on TlsException catch (e) {
+      _log.warning("Failed to send image $imageIndex to $extractImageUri", e);
+      throw ImageTransactionException(ImageTransactionErrorType.failed, "Could not make a secure connection to $serverAddress. Check that the server uses HTTPS, and that its certificate is the one included in the app.");
     } on Exception catch (e) {
       // SocketException and http.ClientException: no connection at all.
       _log.warning("Failed to send image $imageIndex to $extractImageUri", e);
       throw ImageTransactionException(ImageTransactionErrorType.unreachable, "Could not connect to $serverAddress. Check that the server is running and on the same Wi-Fi.");
+    } finally {
+      httpClient?.close();
     }
 
     _log.info("Image $imageIndex sent to $extractImageUri: HTTP ${response.statusCode}");
